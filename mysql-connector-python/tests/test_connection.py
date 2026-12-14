@@ -1617,6 +1617,27 @@ class MySQLConnectionTests(tests.MySQLConnectorTests):
         except:
             self.fail("Expected ValueError to be raised")
 
+    @unittest.skipIf(tests.MYSQL_VERSION < (8, 0), "Requires MySQL 8.0")
+    def test_reconnect_with_utf8mb4_collation(self):
+        """Reapply the requested collation after reconnecting."""
+        config = tests.get_mysql_config()
+        config.pop("unix_socket", None)
+        for ssl_disabled in (False, True):
+            for collation_id, collation in (
+                (255, "utf8mb4_0900_ai_ci"),
+                (278, "utf8mb4_0900_as_cs"),
+            ):
+                with self.subTest(collation_id=collation_id, ssl_disabled=ssl_disabled):
+                    with connection.MySQLConnection(
+                        **dict(config, ssl_disabled=ssl_disabled)
+                    ) as cnx:
+                        cnx.set_charset_collation("utf8mb4", collation)
+                        cnx.reconnect()
+                        self.assertEqual(cnx.charset_id, collation_id)
+                        with cnx.cursor() as cur:
+                            cur.execute("SELECT @@collation_connection")
+                            self.assertEqual(cur.fetchone(), (collation,))
+
     def test_get_warnings(self):
         """Check and toggle the get_warnings property"""
         self.cnx.get_warnings = True

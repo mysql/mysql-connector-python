@@ -295,13 +295,21 @@ class MySQLConnection(MySQLConnectionAbstract):
         if self._password1 and password != self._password1:
             password = self._password1
 
+        # The handshake carries a one-byte collation ID. Keep the requested
+        # collation for post-connection setup.
+        handshake_charset_id = self._charset_id
+        if handshake_charset_id > 255:
+            _, _, handshake_charset_id = self._character_set.get_default_collation(
+                self.charset
+            )
+
         self._ssl_active = False
         if not self._ssl_disabled and (client_flags & ClientFlag.SSL):
             self._authenticator.setup_ssl(
                 self._socket,
                 self.server_host,
                 ssl_options,
-                charset=self._charset_id,
+                charset=handshake_charset_id,
                 client_flags=client_flags,
             )
             self._ssl_active = True
@@ -325,7 +333,7 @@ class MySQLConnection(MySQLConnectionAbstract):
             password2=self._password2,
             password3=self._password3,
             database=database,
-            charset=self._charset_id,
+            charset=handshake_charset_id,
             client_flags=client_flags,
             auth_plugin=self._auth_plugin,
             auth_plugin_class=self._auth_plugin_class,

@@ -883,6 +883,23 @@ class MySQLConnectionAioTests(MySQLConnectorAioTestCase):
         with self.assertRaises(ProgrammingError):
             await cnx._do_auth()
 
+    @unittest.skipIf(tests.MYSQL_VERSION < (8, 0), "Requires MySQL 8.0")
+    async def test_connect_with_utf8mb4_collation(self):
+        """Apply the requested collation after authenticating."""
+        config = self.get_clean_mysql_config()
+        for ssl_disabled in (False, True):
+            for collation_id, collation in (
+                (255, "utf8mb4_0900_ai_ci"),
+                (278, "utf8mb4_0900_as_cs"),
+            ):
+                with self.subTest(collation_id=collation_id, ssl_disabled=ssl_disabled):
+                    async with await connect(
+                        **config, collation=collation, ssl_disabled=ssl_disabled
+                    ) as cnx:
+                        async with await cnx.cursor() as cur:
+                            await cur.execute("SELECT @@collation_connection")
+                            self.assertEqual(await cur.fetchone(), (collation,))
+
     @unittest.skipUnless(os.name == "posix", "Platform does not support unix sockets")
     @unittest.skipUnless(tests.SSL_AVAILABLE, "Python has no SSL support")
     @foreach_cnx_aio()

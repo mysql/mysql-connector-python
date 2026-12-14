@@ -307,6 +307,12 @@ class MySQLConnection(MySQLConnectionAbstract):
             else self._password
         )
 
+        # The handshake carries a one-byte collation ID. Keep the requested
+        # collation for post-connection setup.
+        handshake_charset_id = self._charset.charset_id
+        if handshake_charset_id > 255:
+            handshake_charset_id = charsets.get_by_name(self._charset.name).charset_id
+
         self._ssl_active = False
         if not self._ssl_disabled and (self._client_flags & ClientFlag.SSL):
             ssl_context = self._socket.build_ssl_context(
@@ -319,7 +325,7 @@ class MySQLConnection(MySQLConnectionAbstract):
                 tls_cipher_suites=self._tls_ciphersuites,
             )
             packet: bytes = self._protocol.make_auth_ssl(
-                charset=self._charset.charset_id, client_flags=self._client_flags
+                charset=handshake_charset_id, client_flags=self._client_flags
             )
             await self._socket.write(packet)
             await self._socket.switch_to_ssl(ssl_context)
@@ -344,7 +350,7 @@ class MySQLConnection(MySQLConnectionAbstract):
             password2=self._password2,
             password3=self._password3,
             database=self._database,
-            charset=self._charset.charset_id,
+            charset=handshake_charset_id,
             client_flags=self._client_flags,
             ssl_enabled=self._ssl_active,
             auth_plugin=self._auth_plugin,
